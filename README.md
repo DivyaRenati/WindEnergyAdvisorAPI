@@ -8,6 +8,34 @@ A **FastAPI** + **LLM** REST API that calculates how much wind energy a wind far
 - **Optional Live Wind Forecast** (`weather.py`): fetches hourly 80m hub-height wind speeds via the free Open-Meteo API
 - **Dual LLM Provider Support** (`llm.py`): switch between `azure_openai` and `anthropic` via `.env`
 
+## Architecture
+
+```
+Client JSON (POST /estimate or /advise)
+        │
+        ▼
+   [FastAPI app] ──(location given)──► [weather.py] Open-Meteo hourly 80 m wind speeds
+        │                                   │
+        ▼                                   │
+   [physics.py] ◄───────────────────────────┘
+   power curve, availability, reserve margin, curtailment, grid deficit
+        │
+        ├──► /estimate response
+        ▼
+   [llm.py] Azure OpenAI or Anthropic ──(no API key)──► physics_only fallback
+        │
+        ▼
+   /advise response (estimate + dispatch advice)
+```
+
+## Inputs and outputs
+
+**Input** (`POST /api/v1/wind/estimate` or `/advise`): at least one of `location`, `avg_wind_speed_ms`, `hourly_wind_speeds_ms`. Optional: `turbine_count` (20), `rated_capacity_mw` (3.0), `hours` (24), `grid_demand_mwh`, `reserve_margin_pct`, `availability_pct`, and the cut-in, rated and cut-out speeds. `/advise` also takes `question` and `constraints`.
+
+**Output:**
+- `/estimate`: gross and recommended MWh, capacity factor, curtailment, grid deficit, cut-out and low-wind hours, and an hourly profile.
+- `/advise`: the same estimate plus `mode`, a target MWh, a strategy summary, operational actions, and risks with mitigations.
+
 ## Setup
 
 ```powershell
